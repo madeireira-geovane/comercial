@@ -9,30 +9,71 @@
 <meta name="apple-mobile-web-app-title" content="Comercial">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F7F6">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icon-192.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="icon-192.png?v=2">
+<link rel="manifest" href="manifest.webmanifest?v=3">
 <style>
-  html,body{margin:0;height:100%;background:#F5F7F6;overflow:hidden}
+  html,body{margin:0;height:100%;background:#F5F7F6;overflow:hidden;font-family:Arial,sans-serif}
   iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
-  .aviso{font-family:Arial,sans-serif;color:#6B7570;text-align:center;padding:40px 20px}
+  .aviso{color:#6B7570;text-align:center;padding:40px 20px}
+  #permissao{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:5;display:none;
+    background:#14532D;color:#fff;border-radius:16px;padding:14px 14px 12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  #permissao b{display:block;font-size:15px;margin-bottom:4px}
+  #permissao span{font-size:13px;color:#D8E6DD}
+  #permissao div{display:flex;gap:8px;margin-top:10px}
+  #permissao button{flex:1;min-height:42px;border:0;border-radius:11px;font-weight:bold;font-size:14px;cursor:pointer}
+  #pSim{background:#fff;color:#14532D}#pNao{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)!important}
 </style>
 </head>
 <body>
-<!--
-  COLE AQUI O LINK DO SEU APP (o que termina em /exec), entre as aspas da linha abaixo.
--->
+<div id="permissao" role="dialog" aria-label="Ativar avisos">
+  <b>🔔 Receber avisos no celular?</b>
+  <span>O app avisa com som quando bater a meta do dia, quando faltar pouco ou quando as vendas forem atualizadas.</span>
+  <div><button id="pNao" type="button">Agora não</button><button id="pSim" type="button">Ativar avisos</button></div>
+</div>
 <script>
+  /* COLE AQUI O LINK DO SEU APP (o que termina em /exec) */
   const LINK_DO_APP = "https://script.google.com/macros/s/AKfycbzcA2jJ4_X3eQulT0Z_VuJdwuS3M7619cWXvkGH1UwWh-QQ-VM3tlz5b-WWFrK5LOlGCQ/exec";
-  if (LINK_DO_APP.indexOf('/exec') < 0 || LINK_DO_APP.indexOf('COLE_AQUI') === 0) {
+
+  if (LINK_DO_APP.indexOf('/exec') < 0) {
     document.body.innerHTML = '<div class="aviso">Falta colar o link do app no arquivo index.html.</div>';
   } else {
     const f = document.createElement('iframe');
-    f.src = LINK_DO_APP;
-    f.title = 'Acompanhamento Comercial';
-    f.allow = 'clipboard-write';
+    f.src = LINK_DO_APP; f.title = 'Acompanhamento Comercial';
+    f.allow = 'clipboard-write; autoplay; vibrate';
     document.body.appendChild(f);
   }
+
+  // ---- Avisos no celular (notificações) ----
+  let REG = null;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { REG = r; }).catch(() => {});
+  const ler = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const caixa = document.getElementById('permissao');
+  function talvezPedir() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    const nao = +(ler('geo_aviso_nao') || 0);
+    if (Date.now() - nao < 7 * 864e5) return;          // perguntou "agora não": pergunta de novo em 7 dias
+    caixa.style.display = 'block';
+  }
+  document.getElementById('pSim').onclick = () => {
+    caixa.style.display = 'none';
+    Notification.requestPermission().then(p => { if (p === 'granted') mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.'); });
+  };
+  document.getElementById('pNao').onclick = () => { caixa.style.display = 'none'; guardar('geo_aviso_nao', Date.now()); };
+
+  function mostrar(titulo, texto, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const op = { body: texto || '', icon: 'icon-192.png?v=2', badge: 'icon-192.png?v=2', tag: tag || ('geo-' + Date.now()), vibrate: [200, 100, 200], renotify: true };
+    (REG ? Promise.resolve(REG) : navigator.serviceWorker.ready).then(r => r.showNotification(titulo, op))
+      .catch(() => { try { new Notification(titulo, op); } catch (e) {} });
+  }
+  // O app (dentro do quadro) manda as mensagens para cá
+  window.addEventListener('message', ev => {
+    const d = ev.data || {};
+    if (d.tipo === 'geo-logado') setTimeout(talvezPedir, 1500);
+    if (d.tipo === 'geo-alerta') mostrar(d.titulo, d.texto, d.tag);
+  });
 </script>
 </body>
 </html>
