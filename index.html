@@ -89,7 +89,7 @@
     if (d.tipo === 'geo-logado') {
       setTimeout(talvezPedir, 1500);
       if (USA_OS && d.usuario) OneSignalDeferred.push(async OS => {   // liga este celular ao usuário do app
-        try { await OS.login(String(d.usuario)); } catch (e) {}
+        try { await OS.login(String(d.usuario).trim().toLowerCase()); } catch (e) {}
         if (Notification.permission === 'granted') { try { await OS.User.PushSubscription.optIn(); } catch (e) {} }
       });
     }
