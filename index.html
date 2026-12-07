@@ -55,6 +55,8 @@
     OneSignalDeferred.push(async function (OneSignal) {
       await OneSignal.init({ appId: ONESIGNAL_APP_ID, serviceWorkerPath: 'comercial/sw.js', serviceWorkerParam: { scope: '/comercial/' },
         notifyButton: { enable: false }, promptOptions: { slidedown: { prompts: [] } } });
+      // se o celular já tinha permitido notificações antes, inscreve direto
+      if (Notification.permission === 'granted') { try { await OneSignal.User.PushSubscription.optIn(); } catch (e) {} }
     });
   } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { REG = r; }).catch(() => {});
   if (USA_OS && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => { REG = r; }).catch(() => {});
@@ -69,7 +71,7 @@
   }
   document.getElementById('pSim').onclick = () => {
     caixa.style.display = 'none';
-    const pedir = USA_OS ? new Promise(ok => OneSignalDeferred.push(async OS => { await OS.Notifications.requestPermission(); ok(Notification.permission); }))
+    const pedir = USA_OS ? new Promise(ok => OneSignalDeferred.push(async OS => { await OS.Notifications.requestPermission(); try { await OS.User.PushSubscription.optIn(); } catch (e) {} ok(Notification.permission); }))
                          : Notification.requestPermission();
     pedir.then(p => { if (p === 'granted') mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.'); });
   };
@@ -86,7 +88,10 @@
     const d = ev.data || {};
     if (d.tipo === 'geo-logado') {
       setTimeout(talvezPedir, 1500);
-      if (USA_OS && d.usuario) OneSignalDeferred.push(async OS => { try { await OS.login(String(d.usuario)); } catch (e) {} });   // liga este celular ao usuário do app
+      if (USA_OS && d.usuario) OneSignalDeferred.push(async OS => {   // liga este celular ao usuário do app
+        try { await OS.login(String(d.usuario)); } catch (e) {}
+        if (Notification.permission === 'granted') { try { await OS.User.PushSubscription.optIn(); } catch (e) {} }
+      });
     }
     if (d.tipo === 'geo-sair' && USA_OS) OneSignalDeferred.push(async OS => { try { await OS.logout(); } catch (e) {} });
     if (d.tipo === 'geo-alerta') mostrar(d.titulo, d.texto, d.tag);
