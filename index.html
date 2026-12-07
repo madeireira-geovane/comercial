@@ -55,14 +55,20 @@
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     try {
       const ps = OS.User.PushSubscription;
-      if (forcar || !ps.optedIn || !ps.id) {
+      // força a reinscrição só 1 vez por usuário neste aparelho (desliga, espera, liga)
+      const chave = 'geo_os_ok_' + (OS.User.externalId || '');
+      if ((forcar && !ler(chave)) || !ps.optedIn || !ps.id) {
         try { await ps.optOut(); } catch (e) {}
-        await espera(800);
+        await espera(3000);
       }
       await ps.optIn();
+      await espera(4000);
+      if (!ps.optedIn) { await ps.optIn(); await espera(2000); }   // confere de novo
+      if (ps.optedIn && ps.id) guardar(chave, '1');
       console.log('[avisos] inscrito:', ps.optedIn, ps.id);
     } catch (e) { console.log('[avisos] erro', e); }
   }
+
   let REG = null;
   const USA_OS = /^[0-9a-f-]{36}$/i.test(ONESIGNAL_APP_ID);
   window.OneSignalDeferred = window.OneSignalDeferred || [];
