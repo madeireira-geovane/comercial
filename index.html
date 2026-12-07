@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.webmanifest?v=3">
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <style>
   html,body{margin:0;height:100%;background:#F5F7F6;overflow:hidden;font-family:Arial,sans-serif}
   iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
@@ -32,6 +33,8 @@
   <div><button id="pNao" type="button">Agora não</button><button id="pSim" type="button">Ativar avisos</button></div>
 </div>
 <script>
+  /* App ID do OneSignal (aviso da manhã com o app fechado). Deixe vazio para não usar. */
+  const ONESIGNAL_APP_ID = "6b1c16e8-b4a7-415c-8150-a50f77d678c0";
   /* COLE AQUI O LINK DO SEU APP (o que termina em /exec) */
   const LINK_DO_APP = "https://script.google.com/macros/s/AKfycbzcA2jJ4_X3eQulT0Z_VuJdwuS3M7619cWXvkGH1UwWh-QQ-VM3tlz5b-WWFrK5LOlGCQ/exec";
 
@@ -46,7 +49,15 @@
 
   // ---- Avisos no celular (notificações) ----
   let REG = null;
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { REG = r; }).catch(() => {});
+  const USA_OS = /^[0-9a-f-]{36}$/i.test(ONESIGNAL_APP_ID);
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  if (USA_OS) {
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({ appId: ONESIGNAL_APP_ID, serviceWorkerPath: 'comercial/sw.js', serviceWorkerParam: { scope: '/comercial/' },
+        notifyButton: { enable: false }, promptOptions: { slidedown: { prompts: [] } } });
+    });
+  } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { REG = r; }).catch(() => {});
+  if (USA_OS && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => { REG = r; }).catch(() => {});
   const ler = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const caixa = document.getElementById('permissao');
@@ -58,7 +69,9 @@
   }
   document.getElementById('pSim').onclick = () => {
     caixa.style.display = 'none';
-    Notification.requestPermission().then(p => { if (p === 'granted') mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.'); });
+    const pedir = USA_OS ? new Promise(ok => OneSignalDeferred.push(async OS => { await OS.Notifications.requestPermission(); ok(Notification.permission); }))
+                         : Notification.requestPermission();
+    pedir.then(p => { if (p === 'granted') mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.'); });
   };
   document.getElementById('pNao').onclick = () => { caixa.style.display = 'none'; guardar('geo_aviso_nao', Date.now()); };
 
@@ -71,7 +84,11 @@
   // O app (dentro do quadro) manda as mensagens para cá
   window.addEventListener('message', ev => {
     const d = ev.data || {};
-    if (d.tipo === 'geo-logado') setTimeout(talvezPedir, 1500);
+    if (d.tipo === 'geo-logado') {
+      setTimeout(talvezPedir, 1500);
+      if (USA_OS && d.usuario) OneSignalDeferred.push(async OS => { try { await OS.login(String(d.usuario)); } catch (e) {} });   // liga este celular ao usuário do app
+    }
+    if (d.tipo === 'geo-sair' && USA_OS) OneSignalDeferred.push(async OS => { try { await OS.logout(); } catch (e) {} });
     if (d.tipo === 'geo-alerta') mostrar(d.titulo, d.texto, d.tag);
   });
 </script>
