@@ -48,6 +48,21 @@
   }
 
   // ---- Avisos no celular (notificações) ----
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  // Deixa este aparelho INSCRITO no OneSignal. Se o servidor marcou "optou por não participar",
+  // desliga e liga de novo a inscrição para forçar o OneSignal a registrar como inscrito.
+  async function garantirInscricao(OS, forcar) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+      const ps = OS.User.PushSubscription;
+      if (forcar || !ps.optedIn || !ps.id) {
+        try { await ps.optOut(); } catch (e) {}
+        await espera(800);
+      }
+      await ps.optIn();
+      console.log('[avisos] inscrito:', ps.optedIn, ps.id);
+    } catch (e) { console.log('[avisos] erro', e); }
+  }
   let REG = null;
   const USA_OS = /^[0-9a-f-]{36}$/i.test(ONESIGNAL_APP_ID);
   window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -56,7 +71,7 @@
       await OneSignal.init({ appId: ONESIGNAL_APP_ID, serviceWorkerPath: 'comercial/sw.js', serviceWorkerParam: { scope: '/comercial/' },
         notifyButton: { enable: false }, promptOptions: { slidedown: { prompts: [] } } });
       // se o celular já tinha permitido notificações antes, inscreve direto
-      if (Notification.permission === 'granted') { try { await OneSignal.User.PushSubscription.optIn(); } catch (e) {} }
+      await garantirInscricao(OneSignal);
     });
   } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { REG = r; }).catch(() => {});
   if (USA_OS && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => { REG = r; }).catch(() => {});
@@ -75,7 +90,7 @@
     // pede a permissão AGORA, no toque (o celular só mostra o pedido se for direto no toque)
     Notification.requestPermission().then(p => {
       if (p === 'granted') {
-        if (USA_OS) OneSignalDeferred.push(async OS => { try { await OS.User.PushSubscription.optIn(); } catch (e) {} });
+        if (USA_OS) OneSignalDeferred.push(async OS => { await garantirInscricao(OS, true); });
         mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.');
       } else if (p === 'denied') {
         alert('As notificações estão bloqueadas neste celular. Libere em Configurações → Apps → Acompanhamento Comercial (ou Chrome) → Notificações.');
@@ -97,7 +112,8 @@
       setTimeout(talvezPedir, 1500);
       if (USA_OS && d.usuario) OneSignalDeferred.push(async OS => {   // liga este celular ao usuário do app
         try { await OS.login(String(d.usuario).trim().toLowerCase()); } catch (e) {}
-        if (Notification.permission === 'granted') { try { await OS.User.PushSubscription.optIn(); } catch (e) {} }
+        await espera(2500);                       // o OneSignal termina de trocar o usuário
+        await garantirInscricao(OS, true);
       });
     }
     if (d.tipo === 'geo-sair' && USA_OS) OneSignalDeferred.push(async OS => { try { await OS.logout(); } catch (e) {} });
