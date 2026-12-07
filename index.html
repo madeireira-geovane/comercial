@@ -71,9 +71,16 @@
   }
   document.getElementById('pSim').onclick = () => {
     caixa.style.display = 'none';
-    const pedir = USA_OS ? new Promise(ok => OneSignalDeferred.push(async OS => { await OS.Notifications.requestPermission(); try { await OS.User.PushSubscription.optIn(); } catch (e) {} ok(Notification.permission); }))
-                         : Notification.requestPermission();
-    pedir.then(p => { if (p === 'granted') mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.'); });
+    guardar('geo_aviso_nao', Date.now());   // não pergunta de novo a cada abertura
+    // pede a permissão AGORA, no toque (o celular só mostra o pedido se for direto no toque)
+    Notification.requestPermission().then(p => {
+      if (p === 'granted') {
+        if (USA_OS) OneSignalDeferred.push(async OS => { try { await OS.User.PushSubscription.optIn(); } catch (e) {} });
+        mostrar('Avisos ativados', 'Você vai receber os alertas do Acompanhamento Comercial.');
+      } else if (p === 'denied') {
+        alert('As notificações estão bloqueadas neste celular. Libere em Configurações → Apps → Acompanhamento Comercial (ou Chrome) → Notificações.');
+      }
+    });
   };
   document.getElementById('pNao').onclick = () => { caixa.style.display = 'none'; guardar('geo_aviso_nao', Date.now()); };
 
